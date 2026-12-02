@@ -1,19 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'plan_data.dart';
 import 'workout_cubit.dart';
 
-class WorkoutScreen extends StatelessWidget {
+const kWorkoutsPerWeek = 3;
+
+class WorkoutScreen extends StatefulWidget {
   const WorkoutScreen({super.key});
+
+  @override
+  State<WorkoutScreen> createState() => _WorkoutScreenState();
+}
+
+class _WorkoutScreenState extends State<WorkoutScreen> {
+  /// Set when you tap "Train anyway" on a rest day.
+  String _trainAnywayDay = '';
 
   @override
   Widget build(BuildContext context) {
     final st = context.watch<WorkoutCubit>().state;
     final session = sessions[st.session] ?? sessionA;
-    final done = st.doneCount(DateTime.now(), session);
+    final now = DateTime.now();
+    final done = st.doneCount(now, session);
+    final week = st.workoutsThisWeek(now);
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+
+    // Rest screens only show if you haven't started training today.
+    _RestKind? rest;
+    if (!st.trainedOn(now) && _trainAnywayDay != dayKey(now)) {
+      if (week >= kWorkoutsPerWeek) {
+        rest = _RestKind.weekDone;
+      } else if (st.trainedOn(yesterday)) {
+        rest = _RestKind.restDay;
+      }
+    }
 
     return ListView(
       primary: false,
@@ -24,20 +48,145 @@ class WorkoutScreen extends StatelessWidget {
             const Expanded(
               child: Text('Workout', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
             ),
-            PillToggle<String>(
-              options: const {'A': 'Session A', 'B': 'Session B'},
-              value: st.session,
-              onChanged: (v) => context.read<WorkoutCubit>().setSession(v),
-            ),
+            if (rest == null)
+              PillToggle<String>(
+                options: const {'A': 'Session A', 'B': 'Session B'},
+                value: st.session,
+                onChanged: (v) => context.read<WorkoutCubit>().setSession(v),
+              ),
           ],
         ),
         const SizedBox(height: 16),
-        _SessionHero(session: session, done: done),
-        const SizedBox(height: 20),
-        for (final ex in session.exercises) ...[
-          ExerciseCard(key: ValueKey('${session.id}-${ex.id}'), exercise: ex),
-          const SizedBox(height: 12),
+        if (rest != null)
+          _RestCard(
+            kind: rest,
+            next: session,
+            week: week,
+            onTrainAnyway: () => setState(() => _trainAnywayDay = dayKey(DateTime.now())),
+          )
+        else ...[
+          _SessionHero(session: session, done: done, week: week),
+          const SizedBox(height: 20),
+          for (final ex in session.exercises) ...[
+            ExerciseCard(key: ValueKey('${session.id}-${ex.id}'), exercise: ex),
+            const SizedBox(height: 12),
+          ],
         ],
+      ],
+    );
+  }
+}
+
+enum _RestKind { restDay, weekDone }
+
+/// Little "this week" dots: filled for each workout done.
+class _WeekDots extends StatelessWidget {
+  const _WeekDots({required this.week, required this.onDark});
+
+  final int week;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = onDark ? Colors.white.withValues(alpha: 0.18) : context.track;
+    final text = onDark ? Colors.white.withValues(alpha: 0.75) : context.muted;
+    return Row(
+      children: [
+        for (var i = 0; i < kWorkoutsPerWeek; i++)
+          Container(
+            width: 14,
+            height: 14,
+            margin: const EdgeInsets.only(right: 6),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: i < week ? Peach.accent : empty,
+            ),
+          ),
+        const SizedBox(width: 4),
+        Text(
+          '${week > kWorkoutsPerWeek ? kWorkoutsPerWeek : week}/$kWorkoutsPerWeek workouts this week',
+          style: TextStyle(color: text, fontWeight: FontWeight.w800, fontSize: 13),
+        ),
+      ],
+    );
+  }
+}
+
+class _RestCard extends StatelessWidget {
+  const _RestCard({
+    required this.kind,
+    required this.next,
+    required this.week,
+    required this.onTrainAnyway,
+  });
+
+  final _RestKind kind;
+  final Session next;
+  final int week;
+  final VoidCallback onTrainAnyway;
+
+  @override
+  Widget build(BuildContext context) {
+    final weekDone = kind == _RestKind.weekDone;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PeachCard(
+          color: Peach.plum,
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(weekDone ? '🎉' : '💤', style: const TextStyle(fontSize: 44)),
+              const SizedBox(height: 10),
+              Text(
+                weekDone ? 'Week done!' : 'Rest day',
+                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                weekDone
+                    ? 'You did all your workouts this week. Rest until Monday and keep eating well.'
+                    : 'You trained yesterday. Your muscles grow while you rest, so take today off.',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontWeight: FontWeight.w700, height: 1.4),
+              ),
+              const SizedBox(height: 18),
+              _WeekDots(week: week, onDark: true),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        PeachCard(
+          child: Row(
+            children: [
+              const IconBadge(icon: Icons.event_rounded, color: Peach.accent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      weekDone ? 'Next week starts with' : 'Next up',
+                      style: TextStyle(color: context.muted, fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
+                    Text(
+                      'Session ${next.id} · ${next.title}',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: onTrainAnyway,
+          child: Text(
+            'Train anyway',
+            style: TextStyle(color: context.muted, fontWeight: FontWeight.w800),
+          ),
+        ),
       ],
     );
   }
@@ -45,10 +194,11 @@ class WorkoutScreen extends StatelessWidget {
 
 /// Dark hero card, like the kit's "Back Workout" card.
 class _SessionHero extends StatelessWidget {
-  const _SessionHero({required this.session, required this.done});
+  const _SessionHero({required this.session, required this.done, required this.week});
 
   final Session session;
   final int done;
+  final int week;
 
   @override
   Widget build(BuildContext context) {
@@ -101,6 +251,8 @@ class _SessionHero extends StatelessWidget {
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
             ],
           ),
+          const SizedBox(height: 16),
+          _WeekDots(week: week, onDark: true),
           if (complete) ...[
             const SizedBox(height: 14),
             const Text('Session complete! Your glutes thank you 🍑',

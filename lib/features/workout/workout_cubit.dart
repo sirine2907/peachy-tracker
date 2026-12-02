@@ -66,6 +66,23 @@ class WorkoutState {
     }
     return n;
   }
+
+  /// Days ('yyyy-MM-dd') with at least one ticked set.
+  Set<String> get trainedDays => {
+        for (final e in logs.entries)
+          if (e.value.done) e.key.split('|').first,
+      };
+
+  bool trainedOn(DateTime day) => trainedDays.contains(dayKey(day));
+
+  /// Workouts done this week (weeks start on Monday), today included.
+  int workoutsThisWeek(DateTime now) {
+    final monday = dayKey(DateTime(now.year, now.month, now.day - (now.weekday - 1)));
+    final today = dayKey(now);
+    return trainedDays
+        .where((d) => d.compareTo(monday) >= 0 && d.compareTo(today) <= 0)
+        .length;
+  }
 }
 
 class WorkoutCubit extends Cubit<WorkoutState> {
@@ -84,11 +101,18 @@ class WorkoutCubit extends Cubit<WorkoutState> {
     };
 
     // Today's session: whatever was chosen today, otherwise the opposite of
-    // the last session done.
+    // the last session actually trained (a day with at least one ticked set).
     final today = dayKey(DateTime.now());
     var session = byDay[today];
     if (session == null) {
-      final past = byDay.keys.where((k) => k.compareTo(today) < 0).toList()..sort();
+      final trained = <String>{
+        for (final e in logs.entries)
+          if (e.value.done) e.key.split('|').first,
+      };
+      final past = trained
+          .where((k) => k.compareTo(today) < 0 && byDay.containsKey(k))
+          .toList()
+        ..sort();
       session = past.isEmpty ? 'A' : (byDay[past.last] == 'A' ? 'B' : 'A');
     }
     return WorkoutState(session: session, logs: logs, sessionsByDay: byDay);
