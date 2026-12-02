@@ -195,22 +195,14 @@ class _FoodSheetState extends State<FoodSheet> {
         decoration: peachInput(context, label: 'What did you eat?'),
       ),
       const SizedBox(height: 12),
-      Row(
-        children: [
-          Expanded(child: _numField(_grams, 'Weight', 'g')),
-          const SizedBox(width: 12),
-          Expanded(
-            child: SizedBox(
-              height: 52,
-              child: OutlinedButton.icon(
-                onPressed: _pickTime,
-                icon: const Icon(Icons.schedule_rounded),
-                label: Text(hhmm(_time)),
-                style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
-              ),
-            ),
-          ),
-        ],
+      SizedBox(
+        height: 52,
+        child: OutlinedButton.icon(
+          onPressed: _pickTime,
+          icon: const Icon(Icons.schedule_rounded),
+          label: Text('Eaten at ${hhmm(_time)}'),
+          style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
+        ),
       ),
       const SizedBox(height: 12),
       Row(
